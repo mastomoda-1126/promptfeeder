@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base target="_top" />
+    <title><?= appTitle ?></title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+
+      body {
+        font-family: Arial, sans-serif;
+        margin: 1.5rem;
+        color: #1f1f1f;
+        background: #f8f9fb;
+      }
+
+      .panel {
+        border: 1px solid #d0d0d0;
+        border-radius: 10px;
+        padding: 1.5rem;
+        max-width: 640px;
+        margin: 0 auto;
+        background: #fff;
+      }
+
+      label {
+        font-weight: 600;
+        display: block;
+        margin-top: 1rem;
+      }
+
+      select,
+      textarea,
+      button {
+        width: 100%;
+        box-sizing: border-box;
+        font-size: 1rem;
+        margin-top: 0.5rem;
+      }
+
+      textarea {
+        min-height: 200px;
+        resize: vertical;
+      }
+
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        margin-top: 1rem;
+      }
+
+      .actions button {
+        min-height: 48px;
+      }
+
+      @media (min-width: 560px) {
+        body {
+          margin: 2rem;
+        }
+        .actions {
+          flex-direction: row;
+        }
+        .actions button {
+          flex: 1;
+        }
+      }
+
+      .message {
+        margin-top: 1rem;
+        padding: 0.9rem;
+        border-radius: 6px;
+        background: #f0f9ff;
+        color: #0b5cab;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <label for="promptSelect">参照したいプロンプトを選択</label>
+      <select id="promptSelect">
+        <option value="">-- プロンプトを選択 --</option>
+        <? for (var i = 0; i < prompts.length; i++) { ?>
+        <option value="<?= i ?>">
+          <?= prompts[i].title ?>
+        </option>
+        <? } ?>
+      </select>
+
+      <label for="promptBody">プロンプト内容</label>
+      <textarea id="promptBody" readonly placeholder="ここにプロンプト全文が表示されます。"></textarea>
+
+      <button id="copyButton" disabled>このプロンプトをコピー</button>
+      <button id="downloadYamlButton" disabled>YAML形式でダウンロード</button>
+
+      <div id="copyMessage" class="message">
+        コピペの準備ができたのでAIのポータルに進みましょう。
+      </div>
+
+      <div class="actions" id="portalContainer">
+        <button type="button" data-url="https://chat.openai.com" class="portalButton" disabled>
+          ChatGPTを開く
+        </button>
+        <button type="button" data-url="https://gemini.google.com/app" class="portalButton" disabled>
+          Geminiを開く
+        </button>
+      </div>
+    </div>
+
+    <script>
+      const promptData = <?!= JSON.stringify(prompts) ?>;
+      const selectEl = document.getElementById('promptSelect');
+      const textEl = document.getElementById('promptBody');
+      const copyButton = document.getElementById('copyButton');
+      const downloadYamlButton = document.getElementById('downloadYamlButton');
+      const copyMessage = document.getElementById('copyMessage');
+      const portalButtons = [...document.getElementsByClassName('portalButton')];
+
+      selectEl.addEventListener('change', () => {
+        const index = selectEl.value;
+        if (index === '') {
+          textEl.value = '';
+          copyButton.disabled = true;
+          downloadYamlButton.disabled = true;
+          resetMessageAndPortals();
+          return;
+        }
+        const entry = promptData[index];
+        textEl.value = entry.body;
+        copyButton.disabled = false;
+        downloadYamlButton.disabled = false;
+        resetMessageAndPortals();
+      });
+
+      copyButton.addEventListener('click', async () => {
+        const currentText = textEl.value.trim();
+        if (!currentText) {
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(currentText);
+        } catch (error) {
+          fallbackCopy(currentText);
+        }
+        copyMessage.style.display = 'block';
+        portalButtons.forEach((btn) => (btn.disabled = false));
+      });
+
+      downloadYamlButton.addEventListener('click', () => {
+        const index = selectEl.value;
+        if (index === '') {
+          return;
+        }
+        const entry = promptData[index];
+        const yamlContent = buildYaml(entry);
+        const blob = new Blob([yamlContent], { type: 'text/yaml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${sanitizeFileName(entry.title)}.yaml`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      });
+
+      portalButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+          const url = button.getAttribute('data-url');
+          window.open(url, '_blank');
+        });
+      });
+
+      function fallbackCopy(text) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+
+      function resetMessageAndPortals() {
+        copyMessage.style.display = 'none';
+        portalButtons.forEach((btn) => (btn.disabled = true));
+      }
+
+      function buildYaml(entry) {
+        const escapedTitle = entry.title.replace(/"/g, '\\"');
+        const lines = entry.body.replace(/\r\n/g, '\n').split('\n');
+        const indented = lines.map((line) => `  ${line}`).join('\n');
+        return `title: "${escapedTitle}"\nprompt: |-\n${indented}\n`;
+      }
+
+      function sanitizeFileName(name) {
+        return name.replace(/[\\/:*?"<>|]/g, '_');
+      }
+    </script>
+  </body>
+</html>
